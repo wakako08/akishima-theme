@@ -1,0 +1,223 @@
+<?php
+/**
+ * お問い合わせフォームの送信内容を WordPress に保存する
+ *
+ * - 投稿タイプ contact_inquiry（非公開。サイト表側には出ない）
+ * - 管理画面（メインサイト）の「お問い合わせ」で一覧・内容を確認
+ * - メール送信（page-contact.php）とは別に、送信のたびに1件保存する
+ */
+
+/**
+ * 投稿タイプ登録
+ */
+function akishima_register_contact_inquiry_post_type() {
+    $show_ui = ! is_multisite() || is_main_site();
+
+    register_post_type(
+        'contact_inquiry',
+        array(
+            'labels'              => array(
+                'name'               => 'お問い合わせ',
+                'singular_name'      => 'お問い合わせ',
+                'menu_name'          => 'お問い合わせ',
+                'all_items'          => 'お問い合わせ一覧',
+                'edit_item'          => 'お問い合わせ内容',
+                'view_item'          => 'お問い合わせ内容',
+                'search_items'       => 'お問い合わせを検索',
+                'not_found'          => 'お問い合わせはまだありません',
+                'not_found_in_trash' => 'ゴミ箱にお問い合わせはありません',
+            ),
+            'public'              => false,
+            'publicly_queryable'  => false,
+            'exclude_from_search' => true,
+            'show_ui'             => $show_ui,
+            'show_in_menu'        => $show_ui,
+            'show_in_nav_menus'   => false,
+            'show_in_admin_bar'   => false,
+            'show_in_rest'        => false,
+            'has_archive'         => false,
+            'rewrite'             => false,
+            'query_var'           => false,
+            'can_export'          => true,
+            'supports'            => array( 'title' ),
+            'menu_icon'           => 'dashicons-email-alt',
+            'menu_position'       => 26,
+            'map_meta_cap'        => true,
+            // 管理者（manage_options）だけが閲覧・削除できる。新規追加は不可。
+            'capabilities'        => array(
+                'edit_post'              => 'manage_options',
+                'read_post'              => 'manage_options',
+                'delete_post'            => 'manage_options',
+                'edit_posts'             => 'manage_options',
+                'edit_others_posts'      => 'manage_options',
+                'delete_posts'           => 'manage_options',
+                'delete_others_posts'    => 'manage_options',
+                'publish_posts'          => 'manage_options',
+                'read_private_posts'     => 'manage_options',
+                'edit_private_posts'     => 'manage_options',
+                'delete_private_posts'   => 'manage_options',
+                'edit_published_posts'   => 'manage_options',
+                'delete_published_posts' => 'manage_options',
+                'create_posts'           => 'do_not_allow',
+            ),
+        )
+    );
+}
+add_action( 'init', 'akishima_register_contact_inquiry_post_type' );
+
+/**
+ * 送信内容を1件保存する。失敗しても 0 を返すだけで、呼び出し側（メール送信）は止めない。
+ *
+ * @param string $name    お名前
+ * @param string $email   メールアドレス
+ * @param string $message お問い合わせ内容
+ * @return int 保存した投稿ID（失敗時 0）
+ */
+function akishima_save_contact_inquiry( $name, $email, $message ) {
+    if ( ! post_type_exists( 'contact_inquiry' ) ) {
+        return 0;
+    }
+
+    $post_id = wp_insert_post(
+        wp_slash(
+            array(
+                'post_type'    => 'contact_inquiry',
+                'post_status'  => 'publish',
+                'post_title'   => '【お問い合わせ】' . $name . ' 様より',
+                'post_content' => $message,
+            )
+        ),
+        true
+    );
+
+    if ( is_wp_error( $post_id ) || ! $post_id ) {
+        return 0;
+    }
+
+    update_post_meta( $post_id, '_contact_name', wp_slash( $name ) );
+    update_post_meta( $post_id, '_contact_email', wp_slash( $email ) );
+    update_post_meta( $post_id, '_contact_mail_status', 'pending' );
+
+    return (int) $post_id;
+}
+
+/**
+ * 通知メールの送信結果を記録（sent / failed）
+ *
+ * @param int  $post_id 保存した投稿ID
+ * @param bool $sent    wp_mail の結果
+ */
+function akishima_contact_inquiry_set_mail_status( $post_id, $sent ) {
+    $post_id = (int) $post_id;
+    if ( $post_id <= 0 ) {
+        return;
+    }
+
+    update_post_meta( $post_id, '_contact_mail_status', $sent ? 'sent' : 'failed' );
+}
+
+/**
+ * メール通知結果の表示ラベル
+ */
+function akishima_contact_inquiry_mail_status_label( $post_id ) {
+    $status = get_post_meta( $post_id, '_contact_mail_status', true );
+
+    if ( 'sent' === $status ) {
+        return '送信済み';
+    }
+
+    if ( 'failed' === $status ) {
+        return '送信失敗';
+    }
+
+    return '未確認';
+}
+
+/**
+ * 一覧の列
+ */
+function akishima_contact_inquiry_admin_columns( $columns ) {
+    return array(
+        'cb'                  => isset( $columns['cb'] ) ? $columns['cb'] : '<input type="checkbox" />',
+        'title'               => '件名',
+        'akishima_email'      => 'メールアドレス',
+        'akishima_mail_state' => 'メール通知',
+        'date'                => '受信日時',
+    );
+}
+add_filter( 'manage_contact_inquiry_posts_columns', 'akishima_contact_inquiry_admin_columns' );
+
+function akishima_contact_inquiry_admin_column_content( $column, $post_id ) {
+    if ( 'akishima_email' === $column ) {
+        $email = get_post_meta( $post_id, '_contact_email', true );
+        echo esc_html( $email );
+        return;
+    }
+
+    if ( 'akishima_mail_state' === $column ) {
+        echo esc_html( akishima_contact_inquiry_mail_status_label( $post_id ) );
+    }
+}
+add_action( 'manage_contact_inquiry_posts_custom_column', 'akishima_contact_inquiry_admin_column_content', 10, 2 );
+
+/**
+ * 一覧の行アクション（クイック編集を非表示）
+ */
+function akishima_contact_inquiry_row_actions( $actions, $post ) {
+    if ( 'contact_inquiry' !== $post->post_type ) {
+        return $actions;
+    }
+
+    unset( $actions['inline hide-if-no-js'] );
+
+    return $actions;
+}
+add_filter( 'post_row_actions', 'akishima_contact_inquiry_row_actions', 10, 2 );
+
+/**
+ * 詳細画面: 送信内容（読み取り専用）
+ */
+function akishima_contact_inquiry_add_meta_box() {
+    add_meta_box(
+        'akishima-contact-inquiry-details',
+        '送信内容',
+        'akishima_contact_inquiry_render_meta_box',
+        'contact_inquiry',
+        'normal',
+        'high'
+    );
+}
+add_action( 'add_meta_boxes_contact_inquiry', 'akishima_contact_inquiry_add_meta_box' );
+
+function akishima_contact_inquiry_render_meta_box( $post ) {
+    $name  = get_post_meta( $post->ID, '_contact_name', true );
+    $email = get_post_meta( $post->ID, '_contact_email', true );
+    ?>
+    <table class="form-table" role="presentation">
+        <tr>
+            <th scope="row">受信日時</th>
+            <td><?php echo esc_html( get_the_date( 'Y年n月j日 H:i', $post ) ); ?></td>
+        </tr>
+        <tr>
+            <th scope="row">お名前</th>
+            <td><?php echo esc_html( $name ); ?></td>
+        </tr>
+        <tr>
+            <th scope="row">メールアドレス</th>
+            <td>
+                <?php if ( $email ) : ?>
+                    <a href="<?php echo esc_url( 'mailto:' . $email ); ?>"><?php echo esc_html( $email ); ?></a>
+                <?php endif; ?>
+            </td>
+        </tr>
+        <tr>
+            <th scope="row">お問い合わせ内容</th>
+            <td><?php echo nl2br( esc_html( $post->post_content ) ); ?></td>
+        </tr>
+        <tr>
+            <th scope="row">メール通知</th>
+            <td><?php echo esc_html( akishima_contact_inquiry_mail_status_label( $post->ID ) ); ?></td>
+        </tr>
+    </table>
+    <?php
+}

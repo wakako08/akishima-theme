@@ -34,7 +34,17 @@ if ( 'POST' === $_SERVER['REQUEST_METHOD'] && isset( $_POST['_contact_nonce'] ) 
             'Reply-To: ' . $name . ' <' . $email . '>',
         );
 
-        $sent         = wp_mail( $to, $subject, $body, $headers );
+        // 送信内容を管理画面用に保存（失敗してもメール送信は続行）
+        $inquiry_id = function_exists( 'akishima_save_contact_inquiry' )
+            ? akishima_save_contact_inquiry( $name, $email, $message )
+            : 0;
+
+        $sent = wp_mail( $to, $subject, $body, $headers );
+
+        if ( $inquiry_id && function_exists( 'akishima_contact_inquiry_set_mail_status' ) ) {
+            akishima_contact_inquiry_set_mail_status( $inquiry_id, $sent );
+        }
+
         $redirect_url = add_query_arg( 'contact_status', $sent ? 'success' : 'mail_error', get_permalink() );
     } else {
         $redirect_url = add_query_arg(
