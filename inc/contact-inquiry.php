@@ -44,10 +44,9 @@ function akishima_register_contact_inquiry_post_type() {
             'menu_position'       => 26,
             'map_meta_cap'        => true,
             // 閲覧・削除は akishima_contact_inquiry_grant_cap() で許可したユーザーのみ。新規追加は不可。
+            // edit_post / read_post / delete_post（メタ権限）は既定のままにすること。
+            // ここに単一の権限名を入れると、その権限が投稿IDなしでは常に拒否される。
             'capabilities'        => array(
-                'edit_post'              => 'akishima_manage_inquiries',
-                'read_post'              => 'akishima_manage_inquiries',
-                'delete_post'            => 'akishima_manage_inquiries',
                 'edit_posts'             => 'akishima_manage_inquiries',
                 'edit_others_posts'      => 'akishima_manage_inquiries',
                 'delete_posts'           => 'akishima_manage_inquiries',
