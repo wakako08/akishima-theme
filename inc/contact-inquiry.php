@@ -43,27 +43,41 @@ function akishima_register_contact_inquiry_post_type() {
             'menu_icon'           => 'dashicons-email-alt',
             'menu_position'       => 26,
             'map_meta_cap'        => true,
-            // 管理者（manage_options）だけが閲覧・削除できる。新規追加は不可。
+            // 閲覧・削除は akishima_contact_inquiry_grant_cap() で許可したユーザーのみ。新規追加は不可。
             'capabilities'        => array(
-                'edit_post'              => 'manage_options',
-                'read_post'              => 'manage_options',
-                'delete_post'            => 'manage_options',
-                'edit_posts'             => 'manage_options',
-                'edit_others_posts'      => 'manage_options',
-                'delete_posts'           => 'manage_options',
-                'delete_others_posts'    => 'manage_options',
-                'publish_posts'          => 'manage_options',
-                'read_private_posts'     => 'manage_options',
-                'edit_private_posts'     => 'manage_options',
-                'delete_private_posts'   => 'manage_options',
-                'edit_published_posts'   => 'manage_options',
-                'delete_published_posts' => 'manage_options',
+                'edit_post'              => 'akishima_manage_inquiries',
+                'read_post'              => 'akishima_manage_inquiries',
+                'delete_post'            => 'akishima_manage_inquiries',
+                'edit_posts'             => 'akishima_manage_inquiries',
+                'edit_others_posts'      => 'akishima_manage_inquiries',
+                'delete_posts'           => 'akishima_manage_inquiries',
+                'delete_others_posts'    => 'akishima_manage_inquiries',
+                'publish_posts'          => 'akishima_manage_inquiries',
+                'read_private_posts'     => 'akishima_manage_inquiries',
+                'edit_private_posts'     => 'akishima_manage_inquiries',
+                'delete_private_posts'   => 'akishima_manage_inquiries',
+                'edit_published_posts'   => 'akishima_manage_inquiries',
+                'delete_published_posts' => 'akishima_manage_inquiries',
                 'create_posts'           => 'do_not_allow',
             ),
         )
     );
 }
 add_action( 'init', 'akishima_register_contact_inquiry_post_type' );
+
+/**
+ * お問い合わせの閲覧権限。
+ * このサイトの管理者アカウントは manage_options を持たない場合があるため、
+ * ユーザー一覧を見られる権限（list_users）でも許可する。
+ */
+function akishima_contact_inquiry_grant_cap( $allcaps ) {
+    if ( ! empty( $allcaps['manage_options'] ) || ! empty( $allcaps['list_users'] ) ) {
+        $allcaps['akishima_manage_inquiries'] = true;
+    }
+
+    return $allcaps;
+}
+add_filter( 'user_has_cap', 'akishima_contact_inquiry_grant_cap' );
 
 /**
  * 送信内容を1件保存する。失敗しても 0 を返すだけで、呼び出し側（メール送信）は止めない。
