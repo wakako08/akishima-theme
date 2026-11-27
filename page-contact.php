@@ -26,7 +26,11 @@ if ( 'POST' === $_SERVER['REQUEST_METHOD'] && isset( $_POST['_contact_nonce'] ) 
     }
 
     if ( empty( $errors ) ) {
-        $to      = get_option( 'admin_email' );
+        // 通知先: 管理者メール + 追加の担当者（admin_email 自体は変更しない）
+        $to      = array(
+            get_option( 'admin_email' ),
+            'no.1takahashi0421@gmail.com',
+        );
         $subject = '【お問い合わせ】' . $name . ' 様より';
         $body    = "お名前: {$name}\nメールアドレス: {$email}\n\nお問い合わせ内容:\n{$message}";
         $headers = array(
