@@ -26,28 +26,13 @@ if ( 'POST' === $_SERVER['REQUEST_METHOD'] && isset( $_POST['_contact_nonce'] ) 
     }
 
     if ( empty( $errors ) ) {
-        // 通知先: 管理者メール + 追加の担当者（admin_email 自体は変更しない）
-        $to      = array(
-            get_option( 'admin_email' ),
-            'no.1takahashi0421@gmail.com',
-            'wakako0811design@gmail.com',
-        );
-        $subject = '【お問い合わせ】' . $name . ' 様より';
-        $body    = "お名前: {$name}\nメールアドレス: {$email}\n\nお問い合わせ内容:\n{$message}";
-        // さくらの送信は、サーバー外の From だと拒否されることがある。
-        // 返信先は送信者のアドレス（Reply-To）のままにする。
-        $headers = array(
-            'Content-Type: text/plain; charset=UTF-8',
-            'From: 昭島市自治会連合会 <akishimajichiren@akishimajichiren.sakura.ne.jp>',
-            'Reply-To: ' . $name . ' <' . $email . '>',
-        );
-
         // 送信内容を管理画面用に保存（失敗してもメール送信は続行）
         $inquiry_id = function_exists( 'akishima_save_contact_inquiry' )
             ? akishima_save_contact_inquiry( $name, $email, $message )
             : 0;
 
-        $sent = wp_mail( $to, $subject, $body, $headers );
+        $sent = function_exists( 'akishima_send_contact_notification' )
+            && akishima_send_contact_notification( $name, $email, $message );
 
         if ( $inquiry_id && function_exists( 'akishima_contact_inquiry_set_mail_status' ) ) {
             akishima_contact_inquiry_set_mail_status( $inquiry_id, $sent );

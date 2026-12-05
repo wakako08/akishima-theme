@@ -115,6 +115,107 @@ function akishima_save_contact_inquiry( $name, $email, $message ) {
 }
 
 /**
+ * 通知メールの送信元。
+ * 独自ドメインの SPF は www228.sakura.ne.jp（このサーバー）だけを許可している。
+ * さくらの初期ドメインから送ると、Gmail は迷惑メールにも入れず破棄する。
+ */
+function akishima_contact_from_email() {
+    return 'info@akishima-jichiren.jp';
+}
+
+/**
+ * 通知先。管理者メールと、追加の担当者。
+ */
+function akishima_contact_notification_recipients() {
+    $recipients = array(
+        get_option( 'admin_email' ),
+        'no.1takahashi0421@gmail.com',
+        'wakako0811design@gmail.com',
+    );
+
+    $clean = array();
+    foreach ( $recipients as $address ) {
+        $address = sanitize_email( $address );
+        if ( $address && ! in_array( $address, $clean, true ) ) {
+            $clean[] = $address;
+        }
+    }
+
+    return $clean;
+}
+
+/**
+ * この送信のあいだだけ、From を独自ドメインに固定する。
+ */
+function akishima_contact_mail_sending( $set = null ) {
+    static $sending = false;
+    if ( null !== $set ) {
+        $sending = (bool) $set;
+    }
+    return $sending;
+}
+
+function akishima_contact_wp_mail_from( $email ) {
+    if ( akishima_contact_mail_sending() ) {
+        return akishima_contact_from_email();
+    }
+    return $email;
+}
+add_filter( 'wp_mail_from', 'akishima_contact_wp_mail_from' );
+
+function akishima_contact_wp_mail_from_name( $name ) {
+    if ( akishima_contact_mail_sending() ) {
+        return '昭島市自治会連合会';
+    }
+    return $name;
+}
+add_filter( 'wp_mail_from_name', 'akishima_contact_wp_mail_from_name' );
+
+function akishima_contact_phpmailer_init( $phpmailer ) {
+    if ( ! akishima_contact_mail_sending() ) {
+        return;
+    }
+
+    $from = akishima_contact_from_email();
+    $phpmailer->setFrom( $from, '昭島市自治会連合会', false );
+    // 封筒の送信元（Return-Path）も同じアドレスにする。ここがずれると SPF が失敗する。
+    $phpmailer->Sender = $from;
+}
+add_action( 'phpmailer_init', 'akishima_contact_phpmailer_init' );
+
+/**
+ * 担当者へ通知する。1通ずつ送り、全部成功したときだけ true。
+ *
+ * @param string $name    お名前
+ * @param string $email   送信者のメールアドレス
+ * @param string $message 本文
+ */
+function akishima_send_contact_notification( $name, $email, $message ) {
+    $recipients = akishima_contact_notification_recipients();
+    if ( ! $recipients ) {
+        return false;
+    }
+
+    $subject = '【お問い合わせ】' . $name . ' 様より';
+    $body    = "お名前: {$name}\nメールアドレス: {$email}\n\nお問い合わせ内容:\n{$message}";
+    $headers = array(
+        'Content-Type: text/plain; charset=UTF-8',
+        'Reply-To: ' . $email,
+    );
+
+    akishima_contact_mail_sending( true );
+    $sent = true;
+    foreach ( $recipients as $to ) {
+        if ( ! wp_mail( $to, $subject, $body, $headers ) ) {
+            $sent = false;
+        }
+    }
+    akishima_contact_mail_sending( false );
+
+    return $sent;
+}
+
+/**
  * 通知メールの送信結果を記録（sent / failed）
  *
  * @param int  $post_id 保存した投稿ID
