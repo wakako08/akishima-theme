@@ -130,7 +130,6 @@ function akishima_contact_notification_recipients() {
     $recipients = array(
         get_option( 'admin_email' ),
         'no.1takahashi0421@gmail.com',
-        'wakako0811design@gmail.com',
     );
 
     $clean = array();
