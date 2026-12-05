@@ -30,11 +30,15 @@ if ( 'POST' === $_SERVER['REQUEST_METHOD'] && isset( $_POST['_contact_nonce'] ) 
         $to      = array(
             get_option( 'admin_email' ),
             'no.1takahashi0421@gmail.com',
+            'wakako0811design@gmail.com',
         );
         $subject = '【お問い合わせ】' . $name . ' 様より';
         $body    = "お名前: {$name}\nメールアドレス: {$email}\n\nお問い合わせ内容:\n{$message}";
+        // さくらの送信は、サーバー外の From だと拒否されることがある。
+        // 返信先は送信者のアドレス（Reply-To）のままにする。
         $headers = array(
             'Content-Type: text/plain; charset=UTF-8',
+            'From: 昭島市自治会連合会 <akishimajichiren@akishimajichiren.sakura.ne.jp>',
             'Reply-To: ' . $name . ' <' . $email . '>',
         );
 
